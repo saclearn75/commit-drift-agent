@@ -1,0 +1,88 @@
+{
+	"components": [
+		{
+			"id": "webhook_1",
+			"provider": "webhook",
+			"config": {
+				"hideForm": true,
+				"mode": "Source",
+				"parameters": {},
+				"type": "webhook"
+			},
+			"ui": {
+				"position": { "x": 40, "y": 180 },
+				"data": {
+					"class": "source",
+					"type": "default",
+					"label": "Audit UI Trigger"
+				}
+			}
+		},
+		{
+			"id": "prompt_hydra_1",
+			"provider": "prompt",
+			"config": {
+				"instructions": [
+					"You are the HydraDB context stage of a Commitment Drift Audit.",
+					"The inbound text contains selected connectors (Gmail, Linear, GitHub) and retrieved cross-source evidence.",
+					"Assemble a single audit question that asks whether customer commitments, ticket status, and shipped code agree.",
+					"Ground the question only in the provided connector evidence; do not invent missing sources."
+				]
+			},
+			"input": [
+				{ "lane": "text", "from": "webhook_1" }
+			],
+			"ui": {
+				"position": { "x": 320, "y": 180 },
+				"data": {
+					"class": "text",
+					"type": "default",
+					"label": "HydraDB Context Graph"
+				}
+			}
+		},
+		{
+			"id": "llm_openai_1",
+			"provider": "llm_openai",
+			"config": {
+				"profile": "openai-4o-mini",
+				"openai-4o-mini": {
+					"apikey": "${ROCKETRIDE_OPENAI_KEY}"
+				},
+				"parameters": {}
+			},
+			"input": [
+				{ "lane": "questions", "from": "prompt_hydra_1" }
+			],
+			"ui": {
+				"position": { "x": 600, "y": 180 },
+				"data": {
+					"class": "llm",
+					"type": "default",
+					"label": "OpenAI Drift Evaluation"
+				}
+			}
+		},
+		{
+			"id": "response_insforge_1",
+			"provider": "response_answers",
+			"config": {
+				"laneName": "answers"
+			},
+			"input": [
+				{ "lane": "answers", "from": "llm_openai_1" }
+			],
+			"ui": {
+				"position": { "x": 880, "y": 180 },
+				"data": {
+					"class": "infrastructure",
+					"type": "default",
+					"label": "InsForge Intent + Response"
+				}
+			}
+		}
+	],
+	"project_id": "20fa9389-9305-44fc-b6f0-886c71e8b48f",
+	"viewport": { "x": 0, "y": 0, "zoom": 0.9 },
+	"version": 1
+}

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Commitment Drift Agent | RocketRide Dashboard</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 40px; }
+        .container { max-width: 900px; margin: 0 auto; }
+        h1 { color: #38bdf8; margin-bottom: 8px; }
+        p.subtitle { color: #94a3b8; margin-top: 0; margin-bottom: 30px; }
+        .controls { display: flex; gap: 15px; margin-bottom: 30px; flex-wrap: wrap; }
+        button { padding: 12px 24px; font-size: 15px; font-weight: 600; border: none; border-radius: 8px; cursor: pointer; transition: all 0.2s; }
+        button:disabled { opacity: 0.6; cursor: wait; }
+        .btn-green { background: #22c55e; color: white; }
+        .btn-green:hover:not(:disabled) { background: #16a34a; }
+        .btn-red { background: #ef4444; color: white; }
+        .btn-red:hover:not(:disabled) { background: #dc2626; }
+        .card { background: #1e293b; border-radius: 12px; padding: 24px; margin-bottom: 20px; border: 1px solid #334155; }
+        .node-title { font-weight: bold; font-size: 16px; margin-bottom: 10px; color: #cbd5e1; }
+        .log-box { background: #090d16; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 15px; border-radius: 6px; color: #a7f3d0; font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
+        .error { color: #fca5a5; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>RocketRide: Commitment Drift Agent</h1>
+        <p class="subtitle">Live audit via HydraDB context graph, OpenAI evaluation, and InsForge intent logging</p>
+
+        <div class="controls">
+            <button id="btn-full" class="btn-green" onclick="executeRealAudit(['Gmail', 'Linear', 'GitHub'])">Run 3-Source Audit (Full Coverage)</button>
+            <button id="btn-blind" class="btn-red" onclick="executeRealAudit(['Gmail', 'Linear'])">Run 2-Source Audit (Blind Spot Risk)</button>
+        </div>
+
+        <div id="output" style="display: none;">
+            <div class="card">
+                <div class="node-title">1. HydraDB Context Graph</div>
+                <div class="log-box" id="hydra-log">Processing...</div>
+            </div>
+
+            <div class="card">
+                <div class="node-title">2. LLM Drift &amp; Risk Evaluation (OpenAI)</div>
+                <div class="log-box" id="llm-log">Processing...</div>
+            </div>
+
+            <div class="card">
+                <div class="node-title">3. InsForge Backend Intent Logger</div>
+                <div class="log-box" id="insforge-log">Processing...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function setBusy(busy) {
+            document.getElementById('btn-full').disabled = busy;
+            document.getElementById('btn-blind').disabled = busy;
+        }
+
+        async function executeRealAudit(connectors) {
+            document.getElementById('output').style.display = 'block';
+            document.getElementById('hydra-log').innerText = "Querying HydraDB connectors: " + connectors.join(", ") + "...";
+            document.getElementById('llm-log').innerText = "Evaluating risk via OpenAI...";
+            document.getElementById('insforge-log').innerText = "Dispatching intent payload to InsForge...";
+            setBusy(true);
+
+            try {
+                const apiBase = (window.location.protocol === "http:" || window.location.protocol === "https:")
+                    ? ""
+                    : "http://127.0.0.1:8000";
+                const res = await fetch(apiBase + "/api/audit", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ connectors: connectors })
+                });
+
+                const data = await res.json();
+                if (!res.ok) {
+                    throw new Error(data.detail || ("HTTP " + res.status));
+                }
+
+                const nodeResult = data.result || {};
+                const hydra = nodeResult.hydra_context || {};
+                const evaluation = nodeResult.llm_evaluation || {};
+                const payload = nodeResult.payload_sent || {};
+                const insforgeResp = nodeResult.insforge_response || {};
+
+                document.getElementById('hydra-log').innerText =
+                    hydra.display ||
+                    (Array.isArray(hydra.hits) && hydra.hits.length
+                        ? hydra.hits.map(h => `- [${h.connector}] ${h.title}: ${h.text}`).join("\n")
+                        : "No HydraDB context returned.");
+
+                document.getElementById('llm-log').innerText =
+                    "Model: " + (evaluation.model || "openai") + "\n" +
+                    "Status: " + (evaluation.drift_status || payload.drift_status || "UNKNOWN") + "\n" +
+                    "Risk: " + (evaluation.risk_level || payload.risk_level || "UNKNOWN") + "\n" +
+                    "Intent: " + (evaluation.intent_state || "UNKNOWN") + "\n" +
+                    "Summary: " + (evaluation.summary || payload.summary || "No summary");
+
+                if (nodeResult.node_status === "ERROR") {
+                    document.getElementById('insforge-log').className = "log-box error";
+                    document.getElementById('insforge-log').innerText =
+                        "Node Status: ERROR\n" + (nodeResult.error || "Unknown InsForge error");
+                } else {
+                    document.getElementById('insforge-log').className = "log-box";
+                    document.getElementById('insforge-log').innerText =
+                        "Node Status: " + (nodeResult.node_status || "SUCCESS") + "\n" +
+                        "InsForge Project: " + (insforgeResp.insforge_project_id || "n/a") + "\n" +
+                        "Record ID: " + (insforgeResp.record_id || "n/a") + "\n" +
+                        "Intent State: " + (insforgeResp.intent_state || evaluation.intent_state || "n/a");
+                }
+            } catch (err) {
+                document.getElementById('hydra-log').className = "log-box error";
+                document.getElementById('hydra-log').innerText = "Request failed: " + err.message;
+                document.getElementById('llm-log').innerText = "";
+                document.getElementById('insforge-log').innerText = "";
+                alert("Audit failed. Is the API running? Details: " + err.message);
+            } finally {
+                setBusy(false);
+            }
+        }
+    </script>
+</body>
+</html>
